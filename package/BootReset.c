@@ -128,15 +128,15 @@ int boot_reset_probe(char *text, unsigned cap) {
   return writable ? 0 : 1;
 }
 
-// Writes "bootloader" into the reboot-reason cell and verifies it, without restarting. Done once early in an unattended run, it sends every
-// later restart to fastboot: the timed one below, a watchdog bite, or a long press of the power key.
+// Clears the reboot-reason code (bootloader removed, bit 0 kept) and verifies it, without restarting. The firmware writes "bootloader"
+// on every macOS boot; clearing it here early means the next restart falls back to the other slot instead of fastboot.
 int boot_reset_mark_bootloader(char *text, unsigned cap) {
   struct reset_maps m;
   uint8_t before = 0xff, after = 0xff;
   int rc = open_maps(&m, 1);
   if (rc) {snprintf(text, cap, "mark refused: open=%d find=%d", rc, m.find); unmap_all(&m); return rc;}
   if (m.f.owner != m.a.ee) {snprintf(text, cap, "mark refused: apid %d is owned by EE %d", m.f.apid, m.f.owner); unmap_all(&m); return 5;}
-  rc = br_set_bootloader(m.obs, m.chn, &m.a, m.f.apid, &before, &after);
+  rc = br_set_clear(m.obs, m.chn, &m.a, m.f.apid, &before, &after);
   snprintf(text, cap, "mark: cell %02x -> %02x rc=%d", before, after, rc);
   unmap_all(&m);
   return rc ? 10 + rc : 0;

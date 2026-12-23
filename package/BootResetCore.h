@@ -21,7 +21,7 @@ enum {
   BR_OP_EXT_WRITEL = 0, BR_OP_EXT_READL = 1,
   BR_STATUS_DONE = 1u << 0, BR_STATUS_ERRORS = 0xeu,      // bits 1..3: failed, denied, dropped
   BR_SDAM_PPID = 0x071, BR_REBOOT_CELL = 0x48,
-  BR_REBOOT_MASK = 0xfe, BR_REBOOT_SHIFT = 1, BR_REBOOT_BOOTLOADER = 2,
+  BR_REBOOT_MASK = 0xfe, BR_REBOOT_SHIFT = 1, BR_REBOOT_BOOTLOADER = 2, BR_REBOOT_CLEAR = 0,
   BR_POLLS = 100000,
   BR_WDT_CONTROL = 0x86000005u, BR_WDT_STATUS = 0x86000006u,
   BR_WDT_PING = 0x86000007u, BR_WDT_SET_TIME = 0x86000008u,
@@ -78,6 +78,20 @@ static inline int br_set_bootloader(volatile uint32_t *obs, volatile uint32_t *c
   int rc = br_read8(obs, a, apid, BR_REBOOT_CELL, before);
   if (rc) return 10 + rc;
   uint8_t next = (uint8_t)((*before & ~BR_REBOOT_MASK) | (BR_REBOOT_BOOTLOADER << BR_REBOOT_SHIFT));
+  rc = br_write8(chn, apid, BR_REBOOT_CELL, next);
+  if (rc) return 20 + rc;
+  rc = br_read8(obs, a, apid, BR_REBOOT_CELL, after);
+  if (rc) return 30 + rc;
+  return *after == next ? 0 : 40;
+}
+
+// Sets the reboot-reason cell to the cleared code (0), leaving bit 0, and reads it back. 0 = written and verified. The dual-boot mark
+// path uses this: the firmware writes "bootloader" on every macOS boot; clearing the code here lets the next restart fall back to the other slot.
+static inline int br_set_clear(volatile uint32_t *obs, volatile uint32_t *chn, const struct br_arbiter *a, int apid, uint8_t *before,
+                               uint8_t *after) {
+  int rc = br_read8(obs, a, apid, BR_REBOOT_CELL, before);
+  if (rc) return 10 + rc;
+  uint8_t next = (uint8_t)((*before & ~BR_REBOOT_MASK) | (BR_REBOOT_CLEAR << BR_REBOOT_SHIFT));
   rc = br_write8(chn, apid, BR_REBOOT_CELL, next);
   if (rc) return 20 + rc;
   rc = br_read8(obs, a, apid, BR_REBOOT_CELL, after);
